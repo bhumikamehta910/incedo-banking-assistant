@@ -1,0 +1,4 @@
+# Preserve the exact bytes of the synthetic upload fixtures on every platform.
+/api/Samples/sample.pdf binary
+/api/Samples/sample.jpg binary
+/api/Samples/sample.png binary
