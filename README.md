@@ -67,17 +67,36 @@ Identity hashes passwords. Sessions use HTTP-only, strict same-site cookies. POS
 
 On 19 November 2026, Google listed standard Gemini 3.1 Flash-Lite input and output on its free tier and listed India as a supported region. Eligibility and quota depend on the project. Use a project with billing disabled. Keeping the default offline setting guarantees zero provider calls. [Google pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) · [Supported regions](https://ai.google.dev/gemini-api/docs/available-regions)
 
-To enable the optional provider, stop the API. In its PowerShell window, enter a free-tier key at the hidden prompt and restart. The environment variables apply to that shell and its child processes.
+To enable Gemini, use a key from a project marked Free tier with billing disabled in Google AI Studio. From the repository root, paste the key at the masked PowerShell prompt. This writes ASP.NET Core User Secrets outside the repository. The secret store relies on your Windows account permissions and is unencrypted. The key travels to the CLI through standard input.
 
 ```powershell
 $geminiSecret = Read-Host "Free-tier Gemini API key" -AsSecureString
-$env:Gemini__ApiKey = [System.Net.NetworkCredential]::new("", $geminiSecret).Password
-$env:Gemini__Enabled = "true"
-$env:Gemini__Model = "gemini-3.1-flash-lite"
+try {
+    $geminiValue = [System.Net.NetworkCredential]::new('', $geminiSecret).Password.Trim()
+    if ($geminiValue -cnotmatch '^[A-Za-z0-9._-]+$') {
+        throw "Copy the full API key from Google AI Studio and try again."
+    }
+    @{
+        'Gemini:ApiKey' = $geminiValue
+        'Gemini:Enabled' = 'true'
+        'Gemini:Model' = 'gemini-3.1-flash-lite'
+    } | ConvertTo-Json -Compress | dotnet user-secrets set --project .\api\Banking.csproj
+    if ($LASTEXITCODE -ne 0) { throw "Could not save User Secrets" }
+} finally {
+    $geminiSecret.Dispose()
+    Remove-Variable geminiValue,geminiSecret -ErrorAction SilentlyContinue
+}
+```
+
+Stop the old API and restart in Development. Clear any previous shell overrides so the API reads these settings from User Secrets.
+
+```powershell
+Remove-Item Env:Gemini__ApiKey,Env:Gemini__Enabled,Env:Gemini__Model -ErrorAction SilentlyContinue
+$env:ASPNETCORE_ENVIRONMENT = "Development"
 dotnet run --no-build --no-launch-profile --project .\api\Banking.csproj -- --urls http://127.0.0.1:5080
 ```
 
-Missing keys, timeouts, quota limits and invalid responses use the labelled local mode. To return to offline use, stop the API, set `$env:Gemini__Enabled = "false"`, remove the key with `Remove-Item Env:Gemini__ApiKey`, then restart.
+Missing keys, timeouts, quota limits and invalid responses use the labelled local mode. To test one live request, analyze a synthetic support ticket as an agent. Verify the Google Gemini source label, summary, reply draft, sentiment and next action. To switch back to offline mode, stop the API, run `dotnet user-secrets set "Gemini:Enabled" "false" --project .\api\Banking.csproj` and restart.
 
 ## Run the automated checks
 
