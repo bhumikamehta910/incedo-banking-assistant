@@ -25,7 +25,7 @@ public static class Banking
             db.Applications.Add(item);
             await db.SaveChangesAsync();
             return Results.Ok(new { item.Id });
-        });
+        }).RequireRateLimiting("writes");
         customer.MapGet("/samples/{format}", (string format) => {
             var ext = "." + format;
             return Types.TryGetValue(ext, out var type) ? Results.File(Path.Combine(sampleDir, "sample" + ext), type, "sample" + ext) : Results.NotFound();
@@ -60,7 +60,7 @@ public static class Banking
             }
             catch { File.Delete(path); throw; }
             return Results.NoContent();
-        });
+        }).RequireRateLimiting("uploads");
         routes.MapGet("/applications/{id:int}/document", async (int id, ClaimsPrincipal user, BankDb db) => {
             var doc = await db.Applications.Where(x => x.Id == id && (user.IsInRole("Agent") || x.OwnerId == user.Id())).Select(x => x.Document).SingleOrDefaultAsync();
             return doc == null ? Results.NotFound() : Results.File(Path.Combine(uploads, doc.StorageName), Types[Path.GetExtension(doc.SampleName)], doc.SampleName);
@@ -79,7 +79,7 @@ public static class Banking
             db.Notifications.Add(new Notification { ApplicationId = id, Text = $"{item.Product.Name} application #{id} was {item.Status.ToLowerInvariant()}. {item.Reason}" });
             await db.SaveChangesAsync();
             return Results.NoContent();
-        });
+        }).RequireRateLimiting("writes");
         customer.MapGet("/notifications", (ClaimsPrincipal user, BankDb db) =>
             db.Notifications.Where(x => x.Application.OwnerId == user.Id()).OrderByDescending(x => x.Id).Select(x => new { x.Id, x.Text, x.Created }).ToListAsync());
     }

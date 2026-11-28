@@ -5,9 +5,13 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
+// Routine hosting request logs include the URL query string. Keep failure diagnostics.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 var dataDir = Path.GetFullPath(builder.Configuration["Banking:DataDir"] ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data"));
 Directory.CreateDirectory(dataDir);
-builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDir, "keys")));
+var keyRing = builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDir, "keys")));
+if (OperatingSystem.IsWindows()) keyRing.ProtectKeysWithDpapi();
 builder.Services.AddDbContext<BankDb>(o => o.UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = Path.Combine(dataDir, "bank.db"), ForeignKeys = true }.ToString()));
 builder.Services.AddIdentity<Member, IdentityRole>(o => {
     o.User.RequireUniqueEmail = true;
@@ -17,13 +21,16 @@ builder.Services.AddIdentity<Member, IdentityRole>(o => {
 builder.Services.ConfigureApplicationCookie(o => {
     o.Cookie.Name = "incedo.session";
     o.Cookie.HttpOnly = true;
+    o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
     o.Cookie.SameSite = SameSiteMode.Strict;
     o.ExpireTimeSpan = TimeSpan.FromHours(2);
     o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
     o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
 });
 builder.Services.AddAuthorization();
-builder.Services.AddHttpClient<Assistant>(c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddBankingLimits();
+builder.Services.AddHttpClient<Assistant>(c => c.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 3 * 1024 * 1024);
 var app = builder.Build();
 using (var scope = app.Services.CreateScope())
@@ -34,15 +41,11 @@ app.UseExceptionHandler(handler => handler.Run(async ctx => {
     ctx.Response.StatusCode = error switch { DbUpdateConcurrencyException => 409, BadHttpRequestException bad => bad.StatusCode, InvalidDataException => 400, _ => 500 };
     await ctx.Response.WriteAsJsonAsync(new { error = ctx.Response.StatusCode == 409 ? "This record has changed. Refresh and try again." : "Request could not be completed." });
 }));
-// Custom header + no CORS prevents cross-origin browser submissions, including multipart forms.
-app.Use(async (ctx, next) => {
-    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
-    ctx.Response.Headers.CacheControl = "no-store";
-    if (ctx.Request.Method == "POST" && ctx.Request.Headers["X-Banking-Request"] != "1") { ctx.Response.StatusCode = 403; return; }
-    await next();
-});
+app.Use(WebSecurity.GuardRequest);
+app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 var api = app.MapGroup("/api");
 api.MapPost("/register", async (Credentials input, UserManager<Member> users, BankDb db) => {
     if (!Rules.Text(input.Name, 2, 80) || !Rules.Email(input.Email) || !Rules.Text(input.Password, 8, 128)) return Rules.Bad("Enter a name, valid email and password of 8–128 characters.");
@@ -50,17 +53,17 @@ api.MapPost("/register", async (Credentials input, UserManager<Member> users, Ba
     var member = new Member { Email = email, UserName = email, DisplayName = input.Name!.Trim() };
     await using var tx = await db.Database.BeginTransactionAsync();
     var result = await users.CreateAsync(member, input.Password!);
-    if (!result.Succeeded) return Rules.Bad(string.Join(" ", result.Errors.Select(e => e.Description)));
+    if (!result.Succeeded) return Rules.Bad("Registration could not be completed. Check your details and password requirements.");
     Seed.Check(await users.AddToRoleAsync(member, "Customer"));
     await tx.CommitAsync();
     return Results.NoContent();
-});
+}).RequireRateLimiting("register");
 api.MapPost("/login", async (Credentials input, SignInManager<Member> signIn) => {
     if (!Rules.Email(input.Email) || !Rules.Text(input.Password, 1, 128)) return Rules.Bad("Enter a valid email and password.");
     var result = await signIn.PasswordSignInAsync(input.Email!.Trim(), input.Password!, false, true);
     return result.Succeeded ? Results.NoContent() : Results.Json(new { error = "Sign-in failed. Check your details or try later." }, statusCode: 401);
-});
-var secured = api.MapGroup("").RequireAuthorization();
+}).RequireRateLimiting("login");
+var secured = api.MapGroup("").RequireAuthorization(policy => policy.RequireRole("Customer", "Agent"));
 secured.MapPost("/logout", async (SignInManager<Member> signIn) => { await signIn.SignOutAsync(); return Results.NoContent(); });
 secured.MapGet("/profile", async (ClaimsPrincipal user, UserManager<Member> users) => {
     var m = await users.FindByIdAsync(user.Id());
@@ -73,7 +76,7 @@ secured.MapPost("/profile", async (Profile input, ClaimsPrincipal user, UserMana
     m.DisplayName = input.DisplayName!.Trim();
     m.City = input.City.Trim();
     return (await users.UpdateAsync(m)).Succeeded ? Results.NoContent() : Rules.Bad("Profile update failed.");
-});
+}).RequireRateLimiting("writes");
 Banking.Map(secured, dataDir, app.Environment.ContentRootPath);
 Tickets.Map(secured);
 app.Run();

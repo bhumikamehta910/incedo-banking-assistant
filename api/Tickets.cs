@@ -16,18 +16,18 @@ public static class Tickets
             db.SupportTickets.Add(ticket);
             await db.SaveChangesAsync();
             return Results.Ok(new { ticket.Id });
-        }).RequireAuthorization(p=>p.RequireRole("Customer"));
+        }).RequireAuthorization(p=>p.RequireRole("Customer")).RequireRateLimiting("writes");
         var agent = routes.MapGroup("/tickets/{id:int}").RequireAuthorization(p=>p.RequireRole("Agent"));
         agent.MapPost("/analysis", async (int id, BankDb db, Assistant assistant, CancellationToken cancellation) => {
             var ticket = await db.SupportTickets.AsNoTracking().Include(t=>t.Messages).SingleOrDefaultAsync(t=>t.Id==id);
             return ticket == null ? Results.NotFound() : Results.Ok(await assistant.Analyze(ticket,cancellation));
-        });
+        }).RequireRateLimiting("analysis");
         agent.MapPost("/reply", async (int id, Reply input, BankDb db) => {
             if (!Rules.Text(input.Text,1,3000)) return Rules.Bad("Enter a reply of up to 3000 characters.");
             if (!await db.SupportTickets.AnyAsync(t=>t.Id==id)) return Results.NotFound();
             db.TicketMessages.Add(new TicketMessage { SupportTicketId=id,FromAgent=true,Text=input.Text!.Trim() });
             await db.SaveChangesAsync();
             return Results.NoContent();
-        });
+        }).RequireRateLimiting("writes");
     }
 }

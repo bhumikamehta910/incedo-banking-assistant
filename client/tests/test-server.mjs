@@ -7,9 +7,10 @@ export const apiDir = fileURLToPath(new URL("../../api/", import.meta.url));
 export async function startServer(port, directory, options = {}) {
   const dir = directory ?? (await mkdtemp(path.join(tmpdir(), "incedo-test-")));
   const base = "http://127.0.0.1:" + port;
+  const build = process.env.BANKING_TEST_CONFIGURATION === "Release" ? "Release" : "Debug";
   const proc = spawn(
     "dotnet",
-    [path.join(apiDir, "bin/Debug/net10.0/Banking.dll"), "--urls", base],
+    [path.join(apiDir, "bin", build, "net10.0", "Banking.dll"), "--urls", base],
     {
       cwd: apiDir,
       windowsHide: true,

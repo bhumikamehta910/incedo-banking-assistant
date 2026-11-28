@@ -90,12 +90,29 @@ Set-Location .\client
 npm.cmd ci
 npm.cmd run build
 node .\tests\flow.mjs
+node .\tests\security.mjs
 node .\tests\browser.mjs
 ```
 
-The staged API runner accepts arguments 1 through 4 for identity, applications, review and support respectively. The full run checks bad credentials, CSRF headers, roles, owner isolation, file contents and sizes, both decisions, duplicate review, editable replies and persistence after restart. The assistant checks use controlled HTTP responses. See PLAN.md for observed execution results.
+The staged API runner accepts arguments 1 through 4 for identity, applications, review and support respectively. The full run checks bad credentials, CSRF headers, roles, owner isolation, file contents and sizes, both decisions, duplicate review, editable replies and persistence after restart. The security runner uses port 5093 and checks auth, request limits, CSRF rejection, headers and the production cookie flag. The assistant checks use controlled HTTP responses. If another process is using the Debug executable, build with `dotnet build tests/AssistantChecks -c Release` from the project root and set `$env:BANKING_TEST_CONFIGURATION = "Release"` in the test shell before running the Node tests. See PLAN.md for observed results.
 
 ## Azure preparation
+
+### Security configuration
+
+The local HTTP demo binds to loopback. Identity hashes passwords with its salted PBKDF2 hasher, locks an account after five failed attempts, and issues HTTP-only, SameSite=Strict session cookies. Outside Development the cookie also requires HTTPS. Every state-changing API request requires the custom banking header. When browsers send Origin or Fetch Metadata, the API checks that the write came from the same origin. Keep the client and API on one origin.
+
+| Operation | In-process fixed-window limit |
+| --- | --- |
+| Login | 10 requests per minute per connection IP |
+| Registration | 5 requests per 10 minutes per connection IP |
+| Profile edits, applications, decisions, ticket creation and replies | 60 combined writes per minute per signed-in account |
+| KYC uploads | 30 per minute per signed-in account |
+| Assistant analysis | 10 per minute per agent |
+
+Rate-limited requests return HTTP 429 and a retry interval. Local limits reset when the process restarts. The API sends no-store, nosniff, no-referrer and framing restrictions. Vite development and preview send browser security headers. The built frontend needs the same headers configured on its static host, including the preview Content-Security-Policy in `client/vite.config.ts`. New Windows Data Protection keys use current-user DPAPI. Existing plaintext keys require a separate, backed-up rotation plan. SQLite, uploaded files and generated development login files depend on operating-system file permissions.
+
+Before an internet deployment, terminate TLS, redirect HTTP and set HSTS at the HTTPS entry point. Preserve the public Host and configure forwarded scheme and client IP only for explicitly trusted proxies. Otherwise same-origin checks may reject requests or multiple clients may share a rate bucket. Protect key storage and backups, restrict staff provisioning, add MFA and security monitoring, define retention and deletion, and scan uploaded documents in isolation. Format validation is not a malware scanner. Use a fresh production database without demo accounts. Hosting security has not been tested by the local suite.
 
 A future single-instance Azure App Service can host the ASP.NET application behind HTTPS. Build the client with `npm.cmd run build`, publish the API with `dotnet publish .\api -c Release` and serve the built client on the same origin with `/api` routed to ASP.NET. The local layout currently uses Vite for this routing. Before hosting, configure production static file hosting or a reverse proxy, TLS/forwarded headers, HTTPS-only cookies and a deliberately provisioned staff identity. Development seed accounts are disabled in Production.
 

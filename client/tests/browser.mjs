@@ -10,7 +10,7 @@ try {
       host: "127.0.0.1",
       port: 5192,
       strictPort: true,
-      proxy: { "/api": api.base },
+      proxy: { "/api": { target: api.base, changeOrigin: false } },
     },
   });
   browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -32,7 +32,9 @@ try {
     await button(page, "Sign in").click();
     await expect(button(page, "Overview")).toBeVisible();
   }
-  await c.goto("http://127.0.0.1:5192");
+  const documentResponse = await c.goto("http://127.0.0.1:5192");
+  expect(documentResponse.headers()["content-security-policy"]).toContain("script-src 'self'");
+  expect(documentResponse.headers()["x-frame-options"]).toBe("DENY");
   await button(c, "Create an account").click();
   await c.getByLabel("Display name").fill("Taylor Demo");
   await c.getByLabel("Email address").fill("taylor@example.test");
@@ -94,12 +96,13 @@ try {
   const draft = a.getByLabel("Your reviewed reply");
   if (!(await draft.inputValue())) throw Error("Missing editable suggestion");
   const edited =
-    "I reviewed your application. Open Notifications to read the approval reason.";
+    "I reviewed your application. Your message included the literal text <b>status</b>.";
   await draft.fill(edited);
   await button(a, "Send reply").click();
   await expect(a.getByText(edited, { exact: true })).toBeVisible();
   await button(c, "Refresh workspace").click();
   await expect(c.getByText(edited, { exact: true })).toBeVisible();
+  await expect(c.locator(".message b")).toHaveCount(0);
   await c.setViewportSize({ width: 390, height: 844 });
   await button(c, "Overview").click();
   await expect(button(c, "Explore products")).toBeVisible();
