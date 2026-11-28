@@ -28,7 +28,9 @@ export async function startServer(port, directory, options = {}) {
     stream.on("data", (chunk) => {
       output = (output + chunk).slice(-6000);
     });
-  for (let i = 0; i < 120; i++) {
+  // Allow a cold Windows startup to finish migrations and seed Identity accounts.
+  const startupDeadline = Date.now() + 90_000;
+  while (Date.now() < startupDeadline) {
     if (proc.exitCode !== null) throw Error(output);
     try {
       if ((await fetch(base + "/api/profile")).status === 401)

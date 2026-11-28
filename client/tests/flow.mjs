@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { crc32 } from "node:zlib";
 import { startServer, credentials, session, apiDir } from "./test-server.mjs";
 const stage = Number(process.argv[2] || 4);
 let server = await startServer(5091);
@@ -62,41 +63,75 @@ try {
         }),
       );
       lastId = id;
-      const file = await readFile(
+      const sample = await readFile(
         path.join(apiDir, "Samples", "sample." + format),
       );
-      const upload = (bytes, name) => {
+      const mime = {pdf:"application/pdf", jpg:"image/jpeg", png:"image/png"}[format];
+      const maxBytes = 5 * 1024 * 1024;
+      let file = sample;
+      if (format === "pdf") {
+        // Whitespace after the xref table preserves all object offsets.
+        const start = sample.lastIndexOf("startxref");
+        file = Buffer.concat([sample.subarray(0, start), Buffer.alloc(maxBytes - sample.length, 32), sample.subarray(start)]);
+      } else if (format === "jpg") {
+        // Insert a legal JPEG comment segment after SOI.
+        file = Buffer.concat([sample.subarray(0, 2), Buffer.from([255, 254, 0, 6]), Buffer.from("DEMO"), sample.subarray(2)]);
+      } else {
+        // Insert a PNG text chunk before IEND, preserving the synthetic image.
+        const chunkData = Buffer.from("tEXtTitle\0Synthetic test");
+        const size = Buffer.alloc(4);
+        size.writeUInt32BE(chunkData.length - 4);
+        const checksum = Buffer.alloc(4);
+        checksum.writeUInt32BE(crc32(chunkData));
+        file = Buffer.concat([sample.subarray(0, -12), size, chunkData, checksum, sample.subarray(-12)]);
+      }
+      const filename = format === "jpg" ? "my-synthetic-scan.JPEG" : "my-synthetic-scan." + format;
+      const upload = (bytes, name, type = mime) => {
         const f = new FormData();
-        f.append("file", new Blob([bytes]), name);
+        f.append("file", new Blob([bytes], {type}), name);
         return f;
       };
       const route = "applications/" + id;
       await status(
-        stranger(route + "/kyc", upload(file, "sample." + format)),
+        stranger(route + "/kyc", upload(sample, "sample." + format)),
         404,
       );
       await status(
         customer(route + "/kyc", upload("unapproved content", "sample.pdf")),
         400,
       );
-      await status(customer(route + "/kyc", upload(file, "unsafe.exe")), 400);
+      await status(customer(route + "/kyc", upload(sample, "unsafe.exe")), 400);
       await status(
-        customer(route + "/kyc", upload(new Uint8Array(2097153), "sample.pdf")),
+        customer(route + "/kyc", upload(new Uint8Array(maxBytes + 1), filename)),
         400,
       );
+      await status(customer(route + "/kyc", upload(sample, filename, "text/plain")), 400);
+      await status(customer(route + "/kyc", upload(sample.subarray(0, 20), filename)), 400);
+      await status(customer(route + "/kyc", upload(Buffer.concat([sample, Buffer.from("unexpected trailer")]), filename)), 400);
+      if (format === "pdf") {
+        // This is still a valid PDF. Only its byte count exceeds the limit.
+        const oversizedPdf = Buffer.concat([file, Buffer.from("\n")]);
+        await status(customer(route + "/kyc", upload(oversizedPdf, filename)), 400);
+        const interactive = Buffer.from(sample.toString("latin1").replace("/PageMode /UseNone", "/AA << /S /JS >>  "), "latin1");
+        await status(customer(route + "/kyc", upload(interactive, filename)), 400);
+      }
       assert.equal(
         (await json(customer("applications"))).find((x) => x.id === id).status,
         "Awaiting KYC",
       );
       await status(
-        customer(route + "/kyc", upload(file, "sample." + format)),
+        customer(route + "/kyc", upload(file, filename)),
         204,
       );
       await status(
-        customer(route + "/kyc", upload(file, "sample." + format)),
+        customer(route + "/kyc", upload(sample, "sample." + format)),
         409,
       );
       await status(stranger(route + "/document"), 404);
+      await status(session(server.base)(route + "/document"), 401);
+      const ownerDownload = await customer(route + "/document");
+      assert.equal(ownerDownload.headers.get("content-type"), mime);
+      assert.deepEqual(Buffer.from(await ownerDownload.arrayBuffer()), file);
       assert.deepEqual(
         Buffer.from(await (await agent(route + "/document")).arrayBuffer()),
         file,

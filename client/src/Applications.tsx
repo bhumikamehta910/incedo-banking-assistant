@@ -65,7 +65,7 @@ export function ApplyForm({
     <section className="panel narrow stack">
       <h2>Apply for {product.name}</h2>
       <p className="muted">
-        Use fictional details. You can upload your sample KYC after saving.
+        Use fictional details. You can upload a synthetic KYC document after saving.
       </p>
       <form
         onSubmit={(e) => {
@@ -74,7 +74,7 @@ export function ApplyForm({
           void run(async () => {
             await api("applications", { productId: product.id, purpose });
             done();
-          }, "Application saved. Upload a sample to submit for review.");
+          }, "Application saved. Upload a document to submit for review.");
         }}
       >
         <label>
@@ -132,7 +132,7 @@ export function ApplicationList({
               className="inline-flex items-center gap-2"
             >
               <FileText size={17} />
-              Download reviewed file ({a.document})
+              Download document ({a.document})
             </a>
           )}
           {a.reason && (
@@ -151,7 +151,8 @@ export function ApplicationList({
               }}
             >
               <p>
-                Download one of these synthetic samples, then upload it below.
+                Choose a synthetic document from your device, or use a sample below.
+                Please keep real identity documents out of this demo.
               </p>
               <div className="sample-links">
                 {["pdf", "jpg", "png"].map((f) => (
@@ -161,17 +162,17 @@ export function ApplicationList({
                 ))}
               </div>
               <label>
-                Dummy KYC file (up to 2 MB)
+                Dummy KYC file (PDF, JPG or PNG, up to 5 MB)
                 <input
                   type="file"
                   name="file"
                   required
-                  accept=".pdf,.jpg,.png"
+                  accept=".pdf,.jpg,.jpeg,.png"
                 />
               </label>
               <div>
                 <button disabled={busy} className="primary">
-                  Upload sample
+                  Upload document
                 </button>
               </div>
             </form>

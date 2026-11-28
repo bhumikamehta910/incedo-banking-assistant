@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 
 public record Apply(int ProductId, string? Purpose);
@@ -7,7 +7,6 @@ public record Review(string? Status, string? Reason);
 
 public static class Banking
 {
-    private const int MaxFile = 2 * 1024 * 1024;
     private static readonly Dictionary<string,string> Types = new() { [".pdf"] = "application/pdf", [".jpg"] = "image/jpeg", [".png"] = "image/png" };
     public static void Map(RouteGroupBuilder routes, string dataDir, string contentRoot)
     {
@@ -32,30 +31,30 @@ public static class Banking
             return Types.TryGetValue(ext, out var type) ? Results.File(Path.Combine(sampleDir, "sample" + ext), type, "sample" + ext) : Results.NotFound();
         });
         customer.MapPost("/applications/{id:int}/kyc", async (int id, HttpRequest request, ClaimsPrincipal user, BankDb db) => {
+            var limit = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+            if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = KycValidation.MaxBytes + 64 * 1024;
             var item = await db.Applications.SingleOrDefaultAsync(a => a.Id == id && a.OwnerId == user.Id());
             if (item == null) return Results.NotFound();
             if (item.Status != "Awaiting KYC") return Results.Conflict(new { error = "KYC has already been submitted." });
-            if (!request.HasFormContentType) return Rules.Bad("Choose a dummy KYC file.");
+            if (!request.HasFormContentType) return Rules.Bad("Choose a PDF, JPG or PNG document.");
             var form = await request.ReadFormAsync();
-            if (form.Files.Count != 1) return Rules.Bad("Select exactly one sample file.");
+            if (form.Files.Count != 1) return Rules.Bad("Select exactly one document.");
             var file = form.Files[0];
             var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-            if (!Types.ContainsKey(ext) || file.Length < 1 || file.Length > MaxFile) return Rules.Bad("Use a supplied PDF, JPG or PNG up to 2 MB.");
-            var name = "sample" + ext;
+            if (ext == ".jpeg") ext = ".jpg";
+            if (!Types.TryGetValue(ext, out var mime) || !string.Equals(file.ContentType, mime, StringComparison.OrdinalIgnoreCase)
+                || file.Length < 1 || file.Length > KycValidation.MaxBytes)
+                return Rules.Bad("Choose a PDF, JPG or PNG up to 5 MB with a matching file type.");
             await using var uploaded = file.OpenReadStream();
-            await using var sample = File.OpenRead(Path.Combine(sampleDir, name));
-            // Exact-byte hash matching also verifies the entire file signature and contents.
-            var uploadHash = await SHA256.HashDataAsync(uploaded);
-            var sampleHash = await SHA256.HashDataAsync(sample);
-            if (!CryptographicOperations.FixedTimeEquals(uploadHash, sampleHash))
-                return Rules.Bad("Only the supplied synthetic KYC samples are accepted.");
+            var bytes = new byte[(int)file.Length];
+            await uploaded.ReadExactlyAsync(bytes, request.HttpContext.RequestAborted);
+            if (!KycValidation.IsValid(bytes, ext)) return Rules.Bad("The document is damaged or contains unsupported content.");
             var storageName = Guid.NewGuid().ToString("N") + ext;
             var path = Path.Combine(uploads, storageName);
             try
             {
-                sample.Position = 0;
-                await using (var destination = File.Create(path)) await sample.CopyToAsync(destination);
-                item.Document = new KycDocument { SampleName = name, StorageName = storageName };
+                await File.WriteAllBytesAsync(path, bytes, request.HttpContext.RequestAborted);
+                item.Document = new KycDocument { SampleName = "document" + ext, StorageName = storageName };
                 item.Status = "Pending review";
                 await db.SaveChangesAsync();
             }

@@ -36,7 +36,7 @@ Open [the banking workspace](http://127.0.0.1:5173). Customer login is `customer
 
 1. Choose **Create an account**, register using fictional details, and sign in. Open **Profile** to edit the display name or city.
 2. On **Overview**, choose **Apply now** on Credit Card. Enter a purpose and save the application.
-3. In **Applications**, download **Sample PDF**, select it in the file picker and choose **Upload sample**. JPG and PNG samples are also included under `api\Samples`. The upload limit is 2 MiB.
+3. In **Applications**, choose a synthetic PDF, JPG/JPEG or PNG from your device and select **Upload document**. Optional samples are available on the form and under `api\Samples`. Use fictional documents only. The maximum file size is 5 MiB (5,242,880 bytes).
 4. Confirm **Pending review**. Reload the portal to see the saved application.
 5. In the agent window, open **Applications**, download the attached document, choose **Approved** or **Rejected**, enter a reason and save the decision.
 6. In the customer window, choose **Refresh workspace**. Check **Applications** for status and **Notifications** for the decision reason.
@@ -57,7 +57,7 @@ Open [the banking workspace](http://127.0.0.1:5173). Customer login is `customer
 
 The application starts at **Awaiting KYC**, moves to **Pending review** after a valid upload, and ends at **Approved** or **Rejected** after human review. A concurrency check guards the terminal decision. EF commits the decision and its notification together.
 
-Identity hashes passwords. Sessions use HTTP-only, strict same-site cookies. POST requests require a custom header and the API grants no cross-origin browser access. Every customer query filters by the signed-in identity. Upload checks enforce a known extension, size limit and exact SHA-256 match to a shipped synthetic sample. Uploaded bytes are stored under generated names outside the public web directory. Database, private files, demo login details and local data-protection keys are ignored by Git. Use a private Windows account and loopback for this demo.
+Identity hashes passwords. Sessions use HTTP-only, strict same-site cookies. POST requests require a custom header and the API grants no cross-origin browser access. Every customer query filters by the signed-in identity. Upload checks match extension, declared MIME type and file signature. SkiaSharp decodes static images with a 24-megapixel limit. PDFsharp checks readable pages and screens parsed objects for scripts, forms, embedded files and external actions. Use a flattened static copy if your synthetic PDF contains interactive features. These local format checks are not antivirus scanning. Uploaded bytes are stored under generated names outside the public web directory. Database, private files, demo login details and local data-protection keys are ignored by Git. Use a private Windows account and loopback for this demo.
 
 ## Assistant modes and ₹0 budget
 

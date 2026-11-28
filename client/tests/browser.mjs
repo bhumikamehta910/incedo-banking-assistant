@@ -48,7 +48,7 @@ try {
   await c
     .getByLabel("Dummy KYC file", { exact: false })
     .setInputFiles(path.join(apiDir, "Samples", "sample.pdf"));
-  await button(c, "Upload sample").click();
+  await button(c, "Upload document").click();
   await expect(c.getByText("Pending review", { exact: true })).toBeVisible();
   await c.reload();
   await button(c, "Applications").click();
@@ -59,7 +59,7 @@ try {
   const downloaded = a.waitForEvent("download");
   await a.getByRole("link", { name: /Download/ }).click();
   const doc = await downloaded;
-  if (doc.suggestedFilename() !== "sample.pdf")
+  if (doc.suggestedFilename() !== "document.pdf")
     throw Error("Unexpected KYC download");
   await a.getByLabel("Review decision").selectOption("Approved");
   await a

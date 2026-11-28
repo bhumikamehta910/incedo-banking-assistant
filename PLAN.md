@@ -6,6 +6,8 @@
 
 Native Windows verification completed on 19 November 2026 using the real API and SQLite.
 
+On 27 November 2026 the KYC integration suite passed with device-selected synthetic documents in all three formats. It accepted a 5 MiB PDF, rejected a valid PDF one byte larger, rejected MIME mismatches, malformed files and interactive PDF content, and verified owner and agent downloads plus denial for anonymous users and other customers. The frontend production build and the two-session customer-to-agent browser rehearsal also passed.
+
 | Area | Observed outcome |
 | --- | --- |
 | Startup | Banking.exe served the persistent demo database. Integration tests started Banking.dll via dotnet in isolated databases. Both seeded accounts signed in through the Vite proxy at http://127.0.0.1:5173 and received their expected roles and three products. |
@@ -34,7 +36,7 @@ Use a single ASP.NET Core Web API organized by feature, a React/TypeScript clien
 
 - [x] Implement the customer portal with product cards for Savings Account, Credit Card and Personal Loan, a validated application form and an application detail page.
 - [x] Save the application first so the customer can resume after an interrupted upload. Show Awaiting KYC until a valid upload moves it to Pending review.
-- [x] Supply clearly marked synthetic PDF, JPG and PNG samples. To enforce dummy-only storage, accept the supplied sample contents by hash, alongside server-side size, extension and file-signature checks. Explain the sample requirement in the form and provide downloads.
+- [x] Supply clearly marked synthetic PDF, JPG and PNG samples. Keep optional sample downloads and accept device-selected synthetic documents up to 5 MiB. Match declared type, extension and signature, then validate structure before storage.
 - [x] Store files outside the public web root under server-generated names. Authorize every document download and every application read or change. Give the customer clear upload, retry and status feedback.
 - [x] Verify a complete credit-card submission, an interrupted upload and retry, rejection of invalid or oversized files, and isolation between two customers.
 

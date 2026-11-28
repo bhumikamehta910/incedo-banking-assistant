@@ -54,7 +54,7 @@ public class Assistant(HttpClient client, IConfiguration config)
             : Matches(@"\b(thanks|thankful|happy|great|excellent|appreciate)\b") ? "Positive" : "Neutral";
         string reply, action;
         if (Matches(@"\b(kyc|upload|document)\b")) {
-            reply = "Thank you for contacting us about your KYC documents. Please use a sample file from the application page. I can check the submission status and help with the next step.";
+            reply = "You can upload a synthetic PDF, JPG or PNG up to 5 MB from your application page. I can check the submission status and help with the next step.";
             action = "Open the customer's application and verify the dummy document status.";
         } else if (Matches(@"\b(application|status|card|loan|approval)\b")) {
             reply = "Thank you for asking about your application. I can check the latest status and explain the next step. You can also view updates in Applications.";
