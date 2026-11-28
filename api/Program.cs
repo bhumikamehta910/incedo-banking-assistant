@@ -42,6 +42,15 @@ app.UseExceptionHandler(handler => handler.Run(async ctx => {
     await ctx.Response.WriteAsJsonAsync(new { error = ctx.Response.StatusCode == 409 ? "This record has changed. Refresh and try again." : "Request could not be completed." });
 }));
 app.Use(WebSecurity.GuardRequest);
+// Only publish the Vite build into wwwroot. KYC downloads go through Banking.Map.
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions {
+    OnPrepareResponse = file => {
+        var headers = file.Context.Response.Headers;
+        headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+        headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    }
+});
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
