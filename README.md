@@ -11,6 +11,29 @@ A customer applying for a credit card can submit a document, track the review an
 | **AI-powered support** | Analyze a selected conversation for a summary, suggested reply, sentiment and next action. Agents can edit a suggestion before sending it. |
 | **Security** | Role-based access, customer-specific records, private document downloads, protected cookie sessions and rate limits on sensitive operations. |
 
+## Screenshots
+
+**Live · Google Gemini** — An agent analyzes a synthetic credit card support ticket and opens Gemini’s suggested reply for editing. The panel shows the ticket summary, customer sentiment and recommended next action alongside the draft.
+
+![Banking agent workspace showing Live · Google Gemini analysis and an editable response to a credit card support ticket](docs/screenshots/gemini-live.webp)
+
+**Customer overview** — A customer can see their pending credit card application alongside the available banking products.
+
+![Customer overview showing the banking products and a credit card application pending review](docs/screenshots/customer-overview.webp)
+
+<details>
+<summary>View the agent’s application review and support assistant</summary>
+
+**Application review** — The agent can download the submitted document and record a decision with a reason.
+
+![Agent reviewing a synthetic credit card application with an approval reason entered](docs/screenshots/application-review.webp)
+
+**Support assistant** — This example uses the labelled offline mode. The agent can review the summary, sentiment and next action, then edit the suggested reply before sending it.
+
+![Support ticket with offline analysis and an editable reply for the agent](docs/screenshots/support-assistant.webp)
+
+</details>
+
 ## Tech stack
 
 | Layer | Technologies |
@@ -105,7 +128,7 @@ Restart the Development API in a fresh terminal. To select offline mode explicit
 | Browser workflow | Two independent Edge sessions complete the customer-to-agent journey through delivery of an edited reply. |
 | Assistant contract | Controlled HTTP responses exercise Gemini request construction, structured output, quota errors, timeouts and fallback. |
 
-The full two-session banking workflow passed using offline analysis. The Gemini response and fallback tests passed with HTTP fixtures. The latest recorded live attempt returned **Local rules**; the repository has no recorded successful live generation.
+The full two-session banking workflow passed using offline analysis. The Gemini response and fallback tests passed with HTTP fixtures. A separate live test returned all four analysis fields for a synthetic ticket and displayed **Live · Google Gemini** in the agent workspace, as shown above.
 
 To repeat the checks, install Microsoft Edge and run from the repository root after frontend setup:
 
